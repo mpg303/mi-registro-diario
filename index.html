@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Registro Diario</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>📒 Mi Registro Diario</h1>
+  <span id="syncPill" class="pill">Sincronizando…</span>
+</header>
+
+<div id="lockBanner" class="lock-banner">
+  <span id="lockText">👁 Solo lectura en esta computadora</span>
+  <button id="btnEditMode" class="btn btn-small" type="button">🔓 Activar edición</button>
+</div>
+
+<nav class="daynav">
+  <button id="btnPrevDay" class="btn btn-nav" type="button">‹</button>
+  <div class="daynav-center">
+    <div id="dayLabel" class="day-label">Hoy</div>
+    <input type="date" id="datePicker">
+  </div>
+  <button id="btnNextDay" class="btn btn-nav" type="button">›</button>
+  <button id="btnToday" class="btn" type="button">Hoy</button>
+</nav>
+
+<section id="daySummary" class="summary"></section>
+
+<div class="actions-row">
+  <button id="btnCopy" class="btn" type="button">📋 Copiar resumen del día</button>
+  <button id="btnExcel" class="btn" type="button">⬇️ Descargar Excel</button>
+  <button id="btnAdd" class="btn btn-primary hidden" type="button">➕ Nueva orden</button>
+</div>
+
+<main id="ordersList" class="orders"></main>
+<p id="emptyMsg" class="empty hidden">No hay órdenes este día.</p>
+
+<section id="formCard" class="form-card hidden">
+  <h2 id="formTitle">Nueva orden</h2>
+
+  <div class="quickfill">
+    <label for="fQuick">⚡ Llenado rápido — pega el mensaje completo y se llena solo:</label>
+    <textarea id="fQuick" rows="5" placeholder="12/05/26 ramon concrete&#10;03 yds&#10;3000 psi / mix ash air&#10;6317 Malcolm Dr, Dallas, TX 75214&#10;11:00 am jobsite&#10;Big town concrete&#10;Order number"></textarea>
+    <button id="btnQuick" class="btn" type="button">⚡ Llenar campos</button>
+  </div>
+
+  <form id="orderForm" autocomplete="off">
+    <div class="grid">
+      <label>Fecha
+        <input type="date" id="fDate" required>
+      </label>
+      <label>Hora (job site)
+        <input type="time" id="fTime" required>
+      </label>
+      <label class="wide">Cliente
+        <input type="text" id="fClient" required>
+      </label>
+      <label class="wide">Planta de carga
+        <input type="text" id="fPlant" list="plantList">
+        <datalist id="plantList"></datalist>
+      </label>
+      <label>Yardas
+        <input type="number" id="fYards" step="0.5" min="0" required>
+      </label>
+      <div class="plus-box">
+        <span class="plus-label">Tipo de yardas</span>
+        <div class="plus-btns">
+          <button type="button" id="btnExact" class="btn btn-toggle active">Exactas</button>
+          <button type="button" id="btnPlus" class="btn btn-toggle">Plus (+)</button>
+        </div>
+        <label id="tagWrap" class="hidden">Tag (yd)
+          <input type="number" id="fTag" step="0.5" min="0" placeholder="Opcional">
+        </label>
+        <div id="yardsPreview" class="yards-preview"></div>
+      </div>
+      <label>PSI
+        <input type="number" id="fPsi" step="100" min="0">
+      </label>
+      <label>Mezcla
+        <input type="text" id="fMix">
+      </label>
+      <label>Bomba
+        <input type="text" id="fPump">
+      </label>
+      <label>N.º de orden
+        <input type="text" id="fOrderNumber">
+      </label>
+      <label class="wide">Dirección
+        <input type="text" id="fAddress">
+      </label>
+      <label>Estado
+        <select id="fStatus">
+          <option value="pendiente">Pendiente</option>
+          <option value="entregada">Entregada</option>
+        </select>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">💾 Guardar</button>
+      <button type="button" id="btnCancelForm" class="btn">Cancelar</button>
+    </div>
+  </form>
+</section>
+
+<div id="codeModal" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="codeTitle">Activar edición</h3>
+    <p id="codeHelp"></p>
+    <input type="password" id="codeInput" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+    <input type="password" id="codeInput2" class="hidden" inputmode="numeric" maxlength="4" placeholder="Repítelo" autocomplete="off">
+    <p id="codeError" class="error"></p>
+    <div class="form-actions">
+      <button id="btnCodeOk" class="btn btn-primary" type="button">Aceptar</button>
+      <button id="btnCodeCancel" class="btn" type="button">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<footer class="foot">Lo que se guarda en un equipo se ve en los demás automáticamente.</footer>
+
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
