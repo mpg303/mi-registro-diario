@@ -13,6 +13,8 @@
   var META_KEY = 'mrd_sync_meta_v1';
   var CLIENT_ID = sessionStorage.getItem('mrd_sync_client') || ('pc-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
   sessionStorage.setItem('mrd_sync_client', CLIENT_ID);
+  var APP_VERSION = '20261207-1';
+  window.MRDVersion = APP_VERSION;
 
   var _set = localStorage.setItem.bind(localStorage);
   var _remove = localStorage.removeItem.bind(localStorage);
@@ -88,9 +90,12 @@
       .then(function (rows) { return rows && rows.length ? rows[0] : null; })
       .catch(function () { return null; });
   }
-  function postRow(key, dataStr) {
+  var baseRemote = null; /* última copia remota conocida de las órdenes */
+  function postRow(key, dataStr, keepalive) {
     var body = JSON.stringify([{ name: key, data: dataStr, updated_at: new Date().toISOString(), origin: CLIENT_ID }]);
-    return fetch(SUPABASE_URL + '/rest/v1/collections', { method: 'POST', headers: Object.assign(headers(), { 'Prefer': 'resolution=merge-duplicates' }), body: body })
+    var opts = { method: 'POST', headers: Object.assign(headers(), { 'Prefer': 'resolution=merge-duplicates' }), body: body };
+    if (keepalive) opts.keepalive = true;
+    return fetch(SUPABASE_URL + '/rest/v1/collections', opts)
       .then(function (r) { return r.ok; }).catch(function () { return false; });
   }
 
@@ -106,9 +111,10 @@
       if (val == null) return;
       fetchRow(ORDERS_KEY).then(function (row) {
         var merged = val;
-        if (row && row.data != null) { var mg = mergeArrays(val, row.data); if (mg) merged = mg; }
+        if (row && row.data != null) { baseRemote = row.data; var mg = mergeArrays(val, row.data); if (mg) merged = mg; }
         return postRow(ORDERS_KEY, merged).then(function (ok) {
           if (ok) {
+            baseRemote = merged;
             failCount = 0;
             var m = meta(); delete m.dirty; saveMeta(m);
             if (merged !== val) { _set(ORDERS_KEY, merged); notify(); }
@@ -116,12 +122,28 @@
           } else { failCount++; refreshPill(); scheduleRetry(); }
         });
       }).catch(function () { failCount++; refreshPill(); scheduleRetry(); });
-    }, 500);
+    }, 120);
+  }
+
+  /* Al esconder o cerrar la página, empuja lo pendiente con keepalive:
+     antes un guardado podía quedarse sin salir si el usuario cerraba
+     la página enseguida (el empuje esperaba 500 ms y reintentos que
+     solo corren con la página viva). */
+  function flushOnHide() {
+    if (!meta().dirty) return;
+    var val = localStorage.getItem(ORDERS_KEY);
+    if (val == null) return;
+    var merged = val;
+    if (baseRemote != null) { var mg = mergeArrays(val, baseRemote); if (mg) merged = mg; }
+    postRow(ORDERS_KEY, merged, true).then(function (ok) {
+      if (ok) { baseRemote = merged; var m = meta(); delete m.dirty; saveMeta(m); }
+    });
   }
 
   function pullOrders() {
     fetchRow(ORDERS_KEY).then(function (row) {
       if (!row || row.data == null) { refreshPill(); return; }
+      baseRemote = row.data;
       var cur = localStorage.getItem(ORDERS_KEY);
       var merged = mergeArrays(cur || '[]', row.data);
       if (cur == null || merged !== cur) { _set(ORDERS_KEY, merged); notify(); }
@@ -143,7 +165,11 @@
   };
   localStorage.removeItem = function (k) { _remove(k); };
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { pullOrders(); if (meta().dirty) pushOrders(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { pullOrders(); if (meta().dirty) pushOrders(); checkVersion(); }
+    else flushOnHide();
+  });
+  window.addEventListener('pagehide', flushOnHide);
   window.addEventListener('online', function () { pullOrders(); if (meta().dirty) pushOrders(); });
   setInterval(pullOrders, 15000);
 
@@ -159,6 +185,28 @@
   };
   window.MRDOrdersKey = ORDERS_KEY;
 
+  /* ---------- auto-actualización ----------
+     La página compara su versión con version.json del servidor; si el
+     servidor trae una más nueva, se recarga sola con URL nueva. Así un
+     teléfono nunca se queda semanas con la copia vieja en caché, que
+     era la causa de los guardados que «no se guardaban». */
+  function checkVersion() {
+    fetch('version.json?ts=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.v || j.v === APP_VERSION) return;
+        try {
+          if (sessionStorage.getItem('mrd_ver_try') === j.v) return;
+          sessionStorage.setItem('mrd_ver_try', j.v);
+        } catch (e) {}
+        location.replace(location.pathname + '?u=' + encodeURIComponent(j.v));
+      })
+      .catch(function () {});
+  }
+  setTimeout(checkVersion, 3000);
+  setInterval(checkVersion, 60000);
+
   pullOrders();
+  if (meta().dirty) pushOrders(); /* quedó algo sin subir de la vez pasada: súbelo ya */
   refreshPill();
 })();
