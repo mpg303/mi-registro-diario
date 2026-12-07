@@ -43,7 +43,21 @@
       var k = String(r.id);
       if (!(k in byId)) order.push(k);
       var cur = byId[k];
-      if (!cur || (r.updatedAt || 0) >= (cur.updatedAt || 0)) byId[k] = r;
+      if (!cur) { byId[k] = r; return; }
+      var win = (r.updatedAt || 0) >= (cur.updatedAt || 0) ? r : cur;
+      /* Borrado pegajoso: si cualquier copia trae la orden borrada, el
+         borrado manda aunque una copia vieja la re-guarde con fecha
+         nueva. Sin esto, una versión vieja de la página revivía las
+         órdenes borradas en cada sincronización. */
+      var del = 0;
+      [cur, r].forEach(function (x) { if (x && x.deleted) { var d = x.deletedAt || x.updatedAt || 0; if (d > del) del = d; } });
+      if (del) {
+        win = Object.assign({}, win);
+        win.deleted = true;
+        win.deletedAt = del;
+        if ((win.updatedAt || 0) < del) win.updatedAt = del;
+      }
+      byId[k] = win;
     }
     la.forEach(put); ra.forEach(put);
     return JSON.stringify(order.map(function (k) { return byId[k]; }));
