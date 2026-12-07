@@ -202,7 +202,11 @@
     };
     var raw = getAllRaw();
     if (state.editingId) {
-      for (var i = 0; i < raw.length; i++) if (String(raw[i].id) === String(state.editingId)) { o.id = raw[i].id; raw[i] = o; break; }
+      /* Se CONSERVA el registro guardado y se le encima lo del
+         formulario: antes se reemplazaba por un objeto nuevo sin
+         updatedAt, y la edición dependía por completo de que el sello
+         de sincronización se renovara en el guardado. */
+      for (var i = 0; i < raw.length; i++) if (String(raw[i].id) === String(state.editingId)) { o.id = raw[i].id; raw[i] = Object.assign({}, raw[i], o); break; }
     } else { o.id = newId(); raw.push(o); }
     saveOrders(raw);
     state.day = o.date;
@@ -263,30 +267,29 @@
     var used = {};
 
     segs.forEach(function (seg, idx) {
-             if (used[idx]) return;
+      if (used[idx]) return;
       var low = seg.toLowerCase();
       /* hora del job site */
       var tm = seg.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:job\s?site|jobsite)/i) || seg.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i);
       if (tm && !r.time) { r.time = to24(tm[1], tm[2], tm[3]); used[idx] = 1; return; }
       /* slump: se ignora */
       if (/slump/i.test(seg)) { used[idx] = 1; return; }
-      
-            /* número de orden: la etiqueta puede traer el número en el mismo
-                     segmento «Order number 20», «Order #20», «Orden 20») o SOLO en
-                              el segmento siguiente («Order number» / «20» en líneas aparte) */
-             if (/order\s*(number|#|no\.?|num)?/i.test(seg) || /^orden/i.test(seg) || /n\.?\s*º?\s*de\s+orden/i.test(seg)) {
-                        var om = seg.match(/(\d+)/);
-                        if (om) {
-                                     r.orderNumber = om[1];
-                        } else if (idx + 1 < segs.length && /^\s*\d+\s*$/.test(segs[idx + 1])) {
-                                     r.orderNumber = segs[idx + 1].trim();
-                                     used[idx + 1] = 1;
-                        } else {
-                                     r.orderNumber = '';
-                        }
-                        used[idx] = 1; return;
-             }
-       /* yardas + tag / yardas */
+      /* número de orden: la etiqueta puede traer el número en el mismo
+         segmento («Order number 20», «Order #20», «Orden 20») o SOLO en
+         el segmento siguiente («Order number» / «20» en líneas aparte) */
+      if (/order\s*(number|#|no\.?|num)?/i.test(seg) || /^orden/i.test(seg) || /n\.?\s*º?\s*de\s+orden/i.test(seg)) {
+        var om = seg.match(/(\d+)/);
+        if (om) {
+          r.orderNumber = om[1];
+        } else if (idx + 1 < segs.length && /^\s*\d+\s*$/.test(segs[idx + 1])) {
+          r.orderNumber = segs[idx + 1].trim();
+          used[idx + 1] = 1;
+        } else {
+          r.orderNumber = '';
+        }
+        used[idx] = 1; return;
+      }
+      /* yardas + tag / yardas */
       var ym = seg.match(/(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)/);
       if (ym) { r.yards = parseFloat(ym[1]); r.tagYards = parseFloat(ym[2]); r.yardsPlus = true; used[idx] = 1; return; }
       ym = seg.match(/(\d+(?:\.\d+)?)\s*(?:yds?|yards?|yardas)\b/i);

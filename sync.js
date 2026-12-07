@@ -13,12 +13,18 @@
   var META_KEY = 'mrd_sync_meta_v1';
   var CLIENT_ID = sessionStorage.getItem('mrd_sync_client') || ('pc-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
   sessionStorage.setItem('mrd_sync_client', CLIENT_ID);
-  var APP_VERSION = '20261207-1';
+  var APP_VERSION = '20261207-2';
   window.MRDVersion = APP_VERSION;
 
   var _set = localStorage.setItem.bind(localStorage);
   var _remove = localStorage.removeItem.bind(localStorage);
   var pushTimer = null, retryTimer = null, failCount = 0;
+  /* «Sincronizado» solo cuando el servidor CONFIRMÓ en esta sesión que
+     ya tiene lo mismo que la pantalla (empuje verificado o lectura que
+     coincide). Antes la pastilla decía «Sincronizado» sin ninguna
+     confirmación: una edición podía perderse en la mezcla y la pastilla
+     seguía verde. */
+  var verified = false;
 
   function headers() { return { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }; }
   function meta() { try { return JSON.parse(localStorage.getItem(META_KEY) || '{}'); } catch (e) { return {}; } }
@@ -32,6 +38,7 @@
     var m = meta();
     if (m.dirty) setPill('dirty', '⏳ Guardando…');
     else if (failCount > 0) setPill('error', '⚠️ Sin conexión — se reintenta solo');
+    else if (!verified) setPill('dirty', '⏳ Sincronizando…');
     else setPill('ok', '☁️ Sincronizado');
   }
 
@@ -83,6 +90,56 @@
     } catch (e) { return newVal; }
   }
 
+  /* ---------- rescate de ediciones locales ----------
+     La mezcla decide por updatedAt. Si una edición local quedó con un
+     sello viejo o sin sello (copia vieja de la página, un guardado que
+     no pasó por stampChanged, etc.), la mezcla la descartaba EN
+     SILENCIO y la vista volvía al valor del servidor. Aquí, antes de
+     mezclar, todo registro local que difiere del servidor Y no es
+     simplemente la copia vieja ya sincronizada (baseStr) se trata como
+     edición sin sincronizar: se le sube el sello para que gane su
+     mezcla y el empuje lo suba de verdad. */
+  function sameRec(a, b) {
+    if (!a || !b) return false;
+    var x = Object.assign({}, a); delete x.updatedAt;
+    var y = Object.assign({}, b); delete y.updatedAt;
+    return JSON.stringify(x) === JSON.stringify(y);
+  }
+  function rescueLocal(valStr, remoteStr, baseStr) {
+    try {
+      var la = parseArr(valStr), ra = parseArr(remoteStr);
+      var base = baseStr != null ? parseArr(baseStr) : null;
+      var rById = {}, bById = {};
+      ra.forEach(function (r) { if (r && r.id != null) rById[String(r.id)] = r; });
+      if (base) base.forEach(function (r) { if (r && r.id != null) bById[String(r.id)] = r; });
+      var now = Date.now(), changed = false;
+      var out = la.map(function (r) {
+        if (!r || r.id == null) return r;
+        var rem = rById[String(r.id)];
+        if (!rem) return r; /* nuevo local: el empuje lo incluye tal cual */
+        if (sameRec(r, rem)) return r; /* ya está igual en el servidor */
+        var baseRec = bById[String(r.id)];
+        if (baseRec && sameRec(r, baseRec)) return r; /* copia vieja sin editar: manda el servidor */
+        var target = Math.max(now, (rem.updatedAt || 0) + 1);
+        if ((r.updatedAt || 0) < target) { r.updatedAt = target; changed = true; }
+        return r;
+      });
+      return changed ? JSON.stringify(out) : valStr;
+    } catch (e) { return valStr; }
+  }
+  /* Comparación de datos insensible al orden de claves/registros, para
+     verificar que lo que quedó en el servidor es lo que se empujó. */
+  function canonData(str) {
+    var byId = {};
+    parseArr(str).forEach(function (r) {
+      if (!r || r.id == null) return;
+      var o = {};
+      Object.keys(r).sort().forEach(function (k) { o[k] = r[k]; });
+      byId[String(r.id)] = JSON.stringify(o);
+    });
+    return Object.keys(byId).sort().map(function (k) { return k + '=' + byId[k]; }).join('|');
+  }
+
   /* ---------- red ---------- */
   function fetchRow(key) {
     return fetch(SUPABASE_URL + '/rest/v1/collections?select=name,data,updated_at,origin&name=eq.' + encodeURIComponent(key), { headers: headers() })
@@ -111,15 +168,29 @@
       if (val == null) return;
       fetchRow(ORDERS_KEY).then(function (row) {
         var merged = val;
-        if (row && row.data != null) { baseRemote = row.data; var mg = mergeArrays(val, row.data); if (mg) merged = mg; }
+        if (row && row.data != null) {
+          var prevBase = baseRemote;
+          baseRemote = row.data;
+          val = rescueLocal(val, row.data, prevBase);
+          var mg = mergeArrays(val, row.data); if (mg) merged = mg;
+        }
         return postRow(ORDERS_KEY, merged).then(function (ok) {
-          if (ok) {
-            baseRemote = merged;
-            failCount = 0;
-            var m = meta(); delete m.dirty; saveMeta(m);
-            if (merged !== val) { _set(ORDERS_KEY, merged); notify(); }
-            refreshPill();
-          } else { failCount++; refreshPill(); scheduleRetry(); }
+          if (!ok) { failCount++; refreshPill(); scheduleRetry(); return; }
+          /* Verificación: se relee la fila y solo si el servidor quedó
+             con EXACTAMENTE lo empujado se limpia el «dirty» y la
+             pastilla puede decir «Sincronizado». Si no coincide, se
+             conserva el pendiente y se reintenta: nada se pierde en
+             silencio. */
+          return fetchRow(ORDERS_KEY).then(function (row2) {
+            if (row2 && row2.data != null && canonData(row2.data) === canonData(merged)) {
+              baseRemote = merged;
+              failCount = 0;
+              verified = true;
+              var m = meta(); delete m.dirty; saveMeta(m);
+              if (merged !== localStorage.getItem(ORDERS_KEY)) { _set(ORDERS_KEY, merged); notify(); }
+              refreshPill();
+            } else { failCount++; refreshPill(); scheduleRetry(); }
+          });
         });
       }).catch(function () { failCount++; refreshPill(); scheduleRetry(); });
     }, 120);
@@ -134,7 +205,10 @@
     var val = localStorage.getItem(ORDERS_KEY);
     if (val == null) return;
     var merged = val;
-    if (baseRemote != null) { var mg = mergeArrays(val, baseRemote); if (mg) merged = mg; }
+    if (baseRemote != null) {
+      val = rescueLocal(val, baseRemote, baseRemote);
+      var mg = mergeArrays(val, baseRemote); if (mg) merged = mg;
+    }
     postRow(ORDERS_KEY, merged, true).then(function (ok) {
       if (ok) { baseRemote = merged; var m = meta(); delete m.dirty; saveMeta(m); }
     });
@@ -143,11 +217,19 @@
   function pullOrders() {
     fetchRow(ORDERS_KEY).then(function (row) {
       if (!row || row.data == null) { refreshPill(); return; }
-      baseRemote = row.data;
+      var prevBase = baseRemote;
       var cur = localStorage.getItem(ORDERS_KEY);
+      /* Rescate ANTES de mezclar y ANTES de actualizar baseRemote: una
+         edición local sin sincronizar nunca la pisa una lectura. */
+      if (cur != null) {
+        var rescued = rescueLocal(cur, row.data, prevBase);
+        if (rescued !== cur) { cur = rescued; _set(ORDERS_KEY, cur); }
+      }
+      baseRemote = row.data;
       var merged = mergeArrays(cur || '[]', row.data);
       if (cur == null || merged !== cur) { _set(ORDERS_KEY, merged); notify(); }
       if (merged !== row.data) { var m = meta(); m.dirty = 1; saveMeta(m); pushOrders(); }
+      else if (!meta().dirty) verified = true;
       refreshPill();
     }).catch(function () { refreshPill(); });
   }
@@ -160,6 +242,7 @@
       v = stampChanged(v);
       _set(k, v);
       var m = meta(); m.dirty = 1; saveMeta(m);
+      verified = false;
       refreshPill(); pushOrders();
     } else _set(k, v);
   };
@@ -184,6 +267,27 @@
     set: function (obj) { return postRow(SETTINGS_KEY, JSON.stringify(obj)); }
   };
   window.MRDOrdersKey = ORDERS_KEY;
+
+  /* ---------- rescate forzado (página puente actualizar.html) ----------
+     Lo usa la página puente que Jesus abre UNA vez desde un enlace
+     nuevo (nunca cacheado): todo registro local que difiera del
+     servidor se trata como edición suya sin sincronizar — se le sube
+     el sello y se empuja con verificación — y al terminar la página
+     puente redirige a la versión fresca. Así se rescata cualquier
+     edición atorada en una copia vieja y el teléfono entra por fin al
+     código nuevo, que ya se auto-actualiza solo. */
+  window.MRDRescue = function () {
+    return fetchRow(ORDERS_KEY).then(function (row) {
+      var cur = localStorage.getItem(ORDERS_KEY);
+      if (!row || row.data == null || cur == null) return false;
+      baseRemote = row.data;
+      var rescued = rescueLocal(cur, row.data, row.data);
+      if (rescued !== cur) { _set(ORDERS_KEY, rescued); }
+      var m = meta(); m.dirty = 1; saveMeta(m);
+      pushOrders();
+      return true;
+    }).catch(function () { return false; });
+  };
 
   /* ---------- auto-actualización ----------
      La página compara su versión con version.json del servidor; si el

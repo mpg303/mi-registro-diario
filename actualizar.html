@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Actualizando tu Registro Diario…</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; background: #14532d; color: #fff; margin: 0; padding: 40px 24px; text-align: center; }
+  .box { max-width: 420px; margin: 10vh auto 0; }
+  h1 { font-size: 22px; }
+  p { font-size: 16px; line-height: 1.5; opacity: .92; }
+  a { color: #bbf7d0; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>📒 Actualizando tu Registro Diario…</h1>
+  <p id="msg">Estoy rescatando tus datos y pasando tu teléfono a la versión nueva. Esto toma unos segundos; no cierres la página.</p>
+  <p id="manual" style="display:none">Si no avanza solo, toca aquí: <a href="/?u=20261207-2">abrir mi Registro Diario</a></p>
+</div>
+
+<script src="sync.js?v=20261207-2"></script>
+<script>
+(function () {
+  var META = 'mrd_sync_meta_v1';
+  var destino = '/?u=20261207-2';
+  var t0 = Date.now();
+  function dirty() {
+    try { return !!JSON.parse(localStorage.getItem(META) || '{}').dirty; } catch (e) { return false; }
+  }
+  function ir() { location.replace(destino); }
+  /* Red de seguridad: pase lo que pase, a los 10 s se entra al registro. */
+  setTimeout(ir, 10000);
+  setTimeout(function () { document.getElementById('manual').style.display = 'block'; }, 6000);
+
+  function esperarRescate() {
+    /* Da tiempo a la lectura inicial y luego fuerza el rescate de
+       cualquier edición local que no haya llegado al servidor. */
+    setTimeout(function () {
+      var p = (window.MRDRescue ? window.MRDRescue() : Promise.resolve(false));
+      Promise.resolve(p).then(function () {
+        var iv = setInterval(function () {
+          if (!dirty() || Date.now() - t0 > 8000) { clearInterval(iv); ir(); }
+        }, 300);
+      });
+    }, 1800);
+  }
+  if (document.readyState === 'complete') esperarRescate();
+  else window.addEventListener('load', esperarRescate);
+})();
+</script>
+</body>
+</html>
