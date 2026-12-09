@@ -79,7 +79,7 @@
         '<span class="card-client">' + esc(o.client) + '</span>' +
         '<span class="chip' + (o.status === 'entregada' ? ' entregada' : '') + '">' + (o.status === 'entregada' ? 'Entregada' : 'Pendiente') + '</span></div>';
       if (o.plant) lines += '<div class="card-plant">🏭 ' + esc(o.plant) + '</div>';
-      lines += '<div class="card-yards">' + esc(yardsText(o)) + (o.psi ? ' · ' + esc(o.psi) + ' PSI' : '') + (o.mix ? ' · Mix ' + esc(o.mix) : '') + '</div>';
+      lines += '<div class="card-yards">' + esc(yardsText(o)) + (o.psi ? ' · ' + esc(o.psi) + ' PSI' : '') + (o.mix ? ' · Mix ' + esc(o.mix) : '') + (o.slump ? ' · Slump ' + esc(o.slump) : '') + '</div>';
       if (o.pump) lines += '<div class="card-line">Bomba: ' + esc(o.pump) + '</div>';
       if (o.address) lines += '<div class="card-line">📍 ' + esc(o.address) + '</div>';
       if (o.orderNumber) lines += '<div class="card-line">Orden #' + esc(o.orderNumber) + '</div>';
@@ -172,6 +172,7 @@
     setPlusMode(o ? !!o.yardsPlus : false);
     $('fPsi').value = o ? (o.psi != null ? o.psi : '') : '';
     $('fMix').value = o ? (o.mix || '') : '';
+    $('fSlump').value = o ? (o.slump || '') : '';
     $('fPump').value = o ? (o.pump || '') : '';
     $('fOrderNumber').value = o ? (o.orderNumber || '') : '';
     $('fAddress').value = o ? (o.address || '') : '';
@@ -195,6 +196,7 @@
       tagYards: state.plusMode && $('fTag').value !== '' ? parseFloat($('fTag').value) : null,
       psi: $('fPsi').value !== '' ? parseInt($('fPsi').value, 10) : null,
       mix: $('fMix').value.trim(),
+      slump: $('fSlump').value.trim(),
       pump: $('fPump').value.trim(),
       orderNumber: $('fOrderNumber').value.trim(),
       address: $('fAddress').value.trim(),
@@ -272,7 +274,9 @@
       /* hora del job site */
       var tm = seg.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:job\s?site|jobsite)/i) || seg.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i);
       if (tm && !r.time) { r.time = to24(tm[1], tm[2], tm[3]); used[idx] = 1; return; }
-      /* slump: se ignora */
+      /* slump: se captura (antes se ignoraba y el dato se perdía) */
+      var slm = seg.match(/slump[:\s]*([0-9]+(?:\.[0-9]+)?(?:\s*[-–]\s*[0-9]+(?:\.[0-9]+)?)?)/i);
+      if (slm) { r.slump = slm[1].replace(/\s+/g, ''); used[idx] = 1; return; }
       if (/slump/i.test(seg)) { used[idx] = 1; return; }
       /* número de orden: la etiqueta puede traer el número en el mismo
          segmento («Order number 20», «Order #20», «Orden 20») o SOLO en
@@ -353,6 +357,7 @@
     if (r.tagYards != null) $('fTag').value = r.tagYards;
     if (r.psi != null) $('fPsi').value = r.psi;
     if (r.mix) $('fMix').value = r.mix;
+    if (r.slump) $('fSlump').value = r.slump;
     if (r.pump) $('fPump').value = r.pump;
     if (r.orderNumber != null) $('fOrderNumber').value = r.orderNumber;
     if (r.address) $('fAddress').value = r.address;
@@ -371,6 +376,7 @@
       var parts = [fmtTime(o.time), o.client || '', o.plant || '', yardsText(o)];
       if (o.psi) parts.push(o.psi + ' PSI');
       if (o.mix) parts.push('Mix ' + o.mix);
+      if (o.slump) parts.push('Slump ' + o.slump);
       if (o.pump) parts.push('Bomba: ' + o.pump);
       if (o.address) parts.push(o.address);
       if (o.orderNumber) parts.push('Orden #' + o.orderNumber);
@@ -395,9 +401,9 @@
     var all = getOrders().slice().sort(function (a, b) {
       return String(a.date).localeCompare(String(b.date)) || String(a.time || '').localeCompare(String(b.time || ''));
     });
-    var head = ['Fecha', 'Hora', 'Cliente', 'Planta de carga', 'Yardas', 'Tag (yd)', 'Total (yd)', 'PSI', 'Mezcla', 'Bomba', 'N.º de orden', 'Dirección', 'Estado'];
+    var head = ['Fecha', 'Hora', 'Cliente', 'Planta de carga', 'Yardas', 'Tag (yd)', 'Total (yd)', 'PSI', 'Mezcla', 'Slump', 'Bomba', 'N.º de orden', 'Dirección', 'Estado'];
     var rows = all.map(function (o) {
-      return [o.date || '', fmtTime(o.time), o.client || '', o.plant || '', fmtNum(o.yards), o.tagYards != null ? fmtNum(o.tagYards) : '', fmtNum(yardsTotal(o)), o.psi != null ? o.psi : '', o.mix || '', o.pump || '', o.orderNumber || '', o.address || '', o.status === 'entregada' ? 'Entregada' : 'Pendiente'];
+      return [o.date || '', fmtTime(o.time), o.client || '', o.plant || '', fmtNum(o.yards), o.tagYards != null ? fmtNum(o.tagYards) : '', fmtNum(yardsTotal(o)), o.psi != null ? o.psi : '', o.mix || '', o.slump || '', o.pump || '', o.orderNumber || '', o.address || '', o.status === 'entregada' ? 'Entregada' : 'Pendiente'];
     });
     var html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1"><tr>' +
       head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr>' +
