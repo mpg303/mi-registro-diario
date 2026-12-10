@@ -368,7 +368,7 @@
   $('btnCopy').addEventListener('click', function () {
     var list = dayOrders();
     var d = parseDay(state.day);
-    var head = '📒 My Daily Dispatch — ' + d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var head = '📒 Mi Registro Diario — ' + d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var lines = [head];
     var total = 0;
     list.forEach(function (o) {
@@ -412,7 +412,7 @@
     var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'my-daily-dispatch.xls';
+    a.download = 'registro-diario.xls';
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
   });
