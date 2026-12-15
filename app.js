@@ -186,6 +186,15 @@
 
   $('orderForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
+    /* Guardia de año (2026-12-14): en el selector de fecha del teléfono
+       es fácil rodar el año sin darse cuenta; una orden guardada en
+       2025 «desaparece» del día correcto y al re-agregarla se duplica.
+       Si el año de la fecha no es el año en curso, se confirma antes. */
+    var fDateVal = $('fDate').value;
+    if (fDateVal && String(parseDay(fDateVal).getFullYear()) !== String(new Date().getFullYear())) {
+      var nice = parseDay(fDateVal).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      if (!confirm('⚠️ La fecha quedó en ' + nice + '.\n\nEl año es distinto al de hoy. ¿Seguro que quieres guardar la orden en esa fecha?')) return;
+    }
     var o = {
       date: $('fDate').value,
       time: $('fTime').value,
