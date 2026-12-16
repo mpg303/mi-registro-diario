@@ -195,6 +195,33 @@
   $('btnAdd').addEventListener('click', function () { openForm(null); });
   $('btnCancelForm').addEventListener('click', function () { $('formCard').classList.add('hidden'); state.editingId = null; });
 
+  /* Alerta de duplicados (orden de Jesus, 2026-12-16): si la misma
+     orden ya está adentro, avisar ANTES de guardar para que no
+     tenga que buscarla de nuevo ni se le duplique. */
+  function normTxt(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, ' ').replace(/\s+/g, ' ').trim(); }
+  function findDuplicatePlant(p, excludeId) {
+    var raw = getPlantsRaw();
+    for (var i = 0; i < raw.length; i++) {
+      var x = raw[i];
+      if (excludeId && String(x.id) === String(excludeId)) continue;
+      if (x.date === p.date && normTxt(x.company) === normTxt(p.company) && String(x.time || '') === String(p.time || '')
+        && (parseInt(x.trucks, 10) || 0) === (parseInt(p.trucks, 10) || 0)
+        && normTxt(x.address) === normTxt(p.address) && normTxt(x.site) === normTxt(p.site)) return x;
+    }
+    return null;
+  }
+  function findDuplicateOrder(o, excludeId) {
+    var raw = getAllRaw();
+    for (var i = 0; i < raw.length; i++) {
+      var x = raw[i];
+      if (excludeId && String(x.id) === String(excludeId)) continue;
+      if (x.date === o.date && String(x.time || '') === String(o.time || '')
+        && normTxt(x.client) === normTxt(o.client) && normTxt(x.address) === normTxt(o.address)
+        && (parseFloat(x.yards) || 0) === (parseFloat(o.yards) || 0)) return x;
+    }
+    return null;
+  }
+
   $('orderForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     /* Guardia de año (2026-12-14): en el selector de fecha del teléfono
@@ -222,6 +249,10 @@
       address: $('fAddress').value.trim(),
       status: $('fStatus').value
     };
+    if (!state.editingId) {
+      var dupO = findDuplicateOrder(o, null);
+      if (dupO && !confirm('⚠️ ESTA ORDEN YA ESTÁ ADENTRO.\n\n' + fmtTime(dupO.time) + ' · ' + (dupO.client || '') + ' · ' + (dupO.address || '') + '\n\nYa la tienes registrada para este día. ¿La guardo de todos modos como otra orden?')) return;
+    }
     var raw = getAllRaw();
     if (state.editingId) {
       /* Se CONSERVA el registro guardado y se le encima lo del
@@ -568,6 +599,10 @@
       status: $('pStatus').value,
       notes: $('pNotes').value.trim()
     };
+    if (!state.editingPlantId) {
+      var dupP = findDuplicatePlant(p, null);
+      if (dupP && !confirm('⚠️ ESTA ORDEN YA ESTÁ ADENTRO.\n\n' + fmtTime(dupP.time) + ' · ' + (dupP.company || '') + ' · ' + (dupP.trucks || 0) + ' camiones · ' + (dupP.address || dupP.site || '') + '\n\nYa la tienes registrada para este día. ¿La guardo de todos modos como otro pedido?')) return;
+    }
     var raw = getPlantsRaw();
     if (state.editingPlantId) {
       for (var i = 0; i < raw.length; i++) if (String(raw[i].id) === String(state.editingPlantId)) { p.id = raw[i].id; raw[i] = Object.assign({}, raw[i], p); break; }
