@@ -4,12 +4,16 @@
    personal de 4 dígitos (su hash vive en la fila de ajustes). */
 (function () {
   var ORDERS_KEY = window.MRDOrdersKey || 'mi_registro_diario_v1';
+  var PLANTS_KEY = window.MRDPlantsKey || 'mi_registro_plantas_v1';
   var UNLOCK_KEY = 'mrd_edit_unlocked';
   var KNOWN_PLANTS = ['Big Town Concrete', 'Cow Town Luna Rd', 'Cow Town', 'Preferred Materials', 'Bodin Concrete'];
+  var KNOWN_COMPANIES = ['Amrize', 'Lattimore Materials', 'Roche Concrete', 'Cow Town', 'Bodin Concrete', 'Preferred Materials'];
 
   var state = {
     day: todayStr(),
+    view: 'ordenes',
     editingId: null,
+    editingPlantId: null,
     plusMode: false,
     codeHash: undefined /* undefined = sin cargar, null = no hay código */
   };
@@ -61,6 +65,13 @@
     $('btnEditMode').textContent = unlocked ? '🔒 Bloquear edición' : '🔓 Activar edición';
     $('btnAdd').classList.toggle('hidden', !unlocked);
     if (!unlocked) $('formCard').classList.add('hidden');
+
+    /* vistas: Órdenes / Plantas */
+    $('tabOrdenes').classList.toggle('active', state.view === 'ordenes');
+    $('tabPlantas').classList.toggle('active', state.view === 'plantas');
+    $('ordersView').classList.toggle('hidden', state.view !== 'ordenes');
+    $('plantsView').classList.toggle('hidden', state.view !== 'plantas');
+    if (state.view === 'plantas') renderPlants(unlocked);
 
     var list = dayOrders();
     var total = list.reduce(function (s, o) { return s + yardsTotal(o); }, 0);
@@ -426,6 +437,231 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
   });
 
+  /* ============================================================
+     SECCIÓN PLANTAS — camiones que las plantas piden en renta.
+     Colección propia («mi_registro_plantas_v1»), separada de las
+     órdenes: no sale en el resumen de órdenes, ni en el Excel, ni
+     en el sitio de solo lectura.
+     ============================================================ */
+  function getPlants() {
+    try { var a = JSON.parse(localStorage.getItem(PLANTS_KEY) || '[]'); return Array.isArray(a) ? a.filter(function (o) { return o && !o.deleted; }) : []; }
+    catch (e) { return []; }
+  }
+  function savePlants(list) { localStorage.setItem(PLANTS_KEY, JSON.stringify(list)); }
+  function getPlantsRaw() { try { var a = JSON.parse(localStorage.getItem(PLANTS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function dayPlants() {
+    return getPlants().filter(function (o) { return o.date === state.day; })
+      .sort(function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')); });
+  }
+  function payText(p) {
+    if (p.payType === 'hourly') return 'Por hora (Hourly)';
+    if (p.payType === 'por-dia') return 'Por día';
+    if (p.payType === 'por-carga') return 'Por carga';
+    return 'Otro';
+  }
+
+  function renderPlants(unlocked) {
+    $('btnAddPlant').classList.toggle('hidden', !unlocked);
+    if (!unlocked) $('plantFormCard').classList.add('hidden');
+
+    var list = dayPlants();
+    var trucks = list.reduce(function (s, p) { return s + (Number(p.trucks) || 0); }, 0);
+    $('plantSummary').innerHTML = list.length
+      ? '<strong>' + list.length + '</strong> ' + (list.length === 1 ? 'pedido' : 'pedidos') + ' · <strong>' + trucks + '</strong> ' + (trucks === 1 ? 'camión' : 'camiones') + ' en total'
+      : 'Sin pedidos de plantas este día.';
+
+    var wrap = $('plantsList');
+    wrap.innerHTML = '';
+    $('emptyPlants').classList.toggle('hidden', list.length > 0);
+    list.forEach(function (p) {
+      var card = document.createElement('article');
+      card.className = 'card planta' + (p.status === 'completado' ? ' completado' : '');
+      var lines = '';
+      lines += '<div class="card-head"><span class="card-time">' + esc(fmtTime(p.time)) + '</span>' +
+        '<span class="card-client">' + esc(p.company) + '</span>' +
+        '<span class="chip' + (p.status === 'completado' ? ' completado' : '') + '">' + (p.status === 'completado' ? 'Completado' : 'Pendiente') + '</span></div>';
+      lines += '<div class="card-yards">🚛 ' + esc(fmtNum(p.trucks)) + ' ' + ((Number(p.trucks) || 0) === 1 ? 'camión' : 'camiones') + ' · ' + esc(payText(p)) + '</div>';
+      if (p.site) lines += '<div class="card-plant">🏭 ' + esc(p.site) + '</div>';
+      if (p.address) lines += '<div class="card-line">📍 ' + esc(p.address) + '</div>';
+      if (p.notes) lines += '<div class="card-line">' + esc(p.notes) + '</div>';
+      if (unlocked) {
+        lines += '<div class="card-btns">' +
+          '<button class="btn" data-pact="status" data-id="' + esc(p.id) + '">' + (p.status === 'completado' ? '↩️ Marcar pendiente' : '✅ Marcar completado') + '</button>' +
+          '<button class="btn" data-pact="edit" data-id="' + esc(p.id) + '">✏️ Editar</button>' +
+          '<button class="btn" data-pact="dup" data-id="' + esc(p.id) + '">⏭ Duplicar para mañana</button>' +
+          '<button class="btn btn-danger" data-pact="del" data-id="' + esc(p.id) + '">🗑 Borrar</button></div>';
+      }
+      card.innerHTML = lines;
+      wrap.appendChild(card);
+    });
+
+    var companies = {};
+    KNOWN_COMPANIES.forEach(function (c) { companies[c] = 1; });
+    getPlants().forEach(function (p) { if (p.company) companies[p.company] = 1; });
+    $('companyList').innerHTML = Object.keys(companies).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+  }
+
+  function mutatePlant(id, fn) {
+    var raw = getPlantsRaw();
+    for (var i = 0; i < raw.length; i++) { if (String(raw[i].id) === String(id)) { fn(raw[i]); break; } }
+    savePlants(raw);
+    render();
+  }
+  $('plantsList').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-pact]'); if (!b) return;
+    var id = b.getAttribute('data-id'), act = b.getAttribute('data-pact');
+    var all = getPlants(); var p = null;
+    all.forEach(function (x) { if (String(x.id) === String(id)) p = x; });
+    if (!p) return;
+    if (act === 'status') mutatePlant(id, function (r) { r.status = r.status === 'completado' ? 'pendiente' : 'completado'; });
+    else if (act === 'edit') openPlantForm(p);
+    else if (act === 'dup') {
+      var raw = getPlantsRaw();
+      var copy = JSON.parse(JSON.stringify(p));
+      copy.id = newId(); copy.date = addDays(p.date, 1); copy.status = 'pendiente'; delete copy.updatedAt;
+      raw.push(copy); savePlants(raw);
+      state.day = copy.date; render();
+      alert('Pedido duplicado para mañana (' + copy.date + ').');
+    }
+    else if (act === 'del') {
+      if (confirm('¿Borrar este pedido de ' + (p.company || '') + ' (' + fmtTime(p.time) + ')?')) {
+        mutatePlant(id, function (r) { r.deleted = true; r.deletedAt = Date.now(); });
+      }
+    }
+  });
+
+  /* ---------- formulario de plantas ---------- */
+  function openPlantForm(p) {
+    state.editingPlantId = p ? p.id : null;
+    $('plantFormTitle').textContent = p ? 'Editar pedido de planta' : 'Nuevo pedido de planta';
+    $('pDate').value = p ? p.date : state.day;
+    $('pTime').value = p ? (p.time || '') : '';
+    $('pCompany').value = p ? (p.company || '') : '';
+    $('pTrucks').value = p ? (p.trucks != null ? p.trucks : '') : '';
+    $('pPayType').value = p ? (p.payType || 'hourly') : 'hourly';
+    $('pSite').value = p ? (p.site || '') : '';
+    $('pAddress').value = p ? (p.address || '') : '';
+    $('pStatus').value = p ? (p.status || 'pendiente') : 'pendiente';
+    $('pNotes').value = p ? (p.notes || '') : '';
+    $('pQuick').value = '';
+    $('plantFormCard').classList.remove('hidden');
+    $('plantFormCard').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('btnAddPlant').addEventListener('click', function () { openPlantForm(null); });
+  $('btnCancelPlantForm').addEventListener('click', function () { $('plantFormCard').classList.add('hidden'); state.editingPlantId = null; });
+
+  $('plantForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var fDateVal = $('pDate').value;
+    if (fDateVal && String(parseDay(fDateVal).getFullYear()) !== String(new Date().getFullYear())) {
+      var nice = parseDay(fDateVal).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      if (!confirm('⚠️ La fecha quedó en ' + nice + '.\n\nEl año es distinto al de hoy. ¿Seguro que quieres guardar el pedido en esa fecha?')) return;
+    }
+    var p = {
+      date: $('pDate').value,
+      time: $('pTime').value,
+      company: $('pCompany').value.trim(),
+      trucks: parseInt($('pTrucks').value, 10) || 0,
+      payType: $('pPayType').value,
+      site: $('pSite').value.trim(),
+      address: $('pAddress').value.trim(),
+      status: $('pStatus').value,
+      notes: $('pNotes').value.trim()
+    };
+    var raw = getPlantsRaw();
+    if (state.editingPlantId) {
+      for (var i = 0; i < raw.length; i++) if (String(raw[i].id) === String(state.editingPlantId)) { p.id = raw[i].id; raw[i] = Object.assign({}, raw[i], p); break; }
+    } else { p.id = newId(); raw.push(p); }
+    savePlants(raw);
+    state.day = p.date;
+    state.editingPlantId = null;
+    $('plantFormCard').classList.add('hidden');
+    render();
+  });
+
+  /* ---------- llenado rápido de plantas ----------
+     Formato que pega Jesus (una cosa por línea):
+       12/16/26 amrize          → fecha + compañía
+       04 trucks                → camiones
+       02:15 am plant time      → hora en planta
+       Lattimore Coppell        → sitio
+       1800 E Belt Line Rd, …   → dirección
+       Hourly                   → pago por hora */
+  function parsePlantQuick(text) {
+    var r = {};
+    var lines = String(text || '').split(/\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var used = {};
+    lines.forEach(function (line, idx) {
+      /* fecha al inicio, con la compañía en la misma línea */
+      var dm = line.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\s*(.*)$/);
+      if (dm && !r.date) {
+        var yy = dm[3].length === 2 ? '20' + dm[3] : dm[3];
+        r.date = yy + '-' + dm[1].padStart(2, '0') + '-' + dm[2].padStart(2, '0');
+        if (dm[4] && dm[4].trim()) r.company = dm[4].trim();
+        used[idx] = 1; return;
+      }
+      /* camiones: «04 trucks», «4 camiones», «4 truck» */
+      var tm = line.match(/^(\d+)\s*(?:trucks?|camiones|camión)\b/i);
+      if (tm) { r.trucks = parseInt(tm[1], 10); used[idx] = 1; return; }
+      /* hora en planta: «02:15 am plant time» o cualquier hora con am/pm */
+      var hm = line.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+      if (hm && /plant|planta|time|hora/i.test(line)) { r.time = to24(hm[1], hm[2], hm[3]); used[idx] = 1; return; }
+      if (hm && !r.time && lines.length <= 3) { r.time = to24(hm[1], hm[2], hm[3]); used[idx] = 1; return; }
+      /* pago */
+      if (/^hourly$/i.test(line) || /por hora/i.test(line)) { r.payType = 'hourly'; used[idx] = 1; return; }
+      if (/por d[ií]a/i.test(line)) { r.payType = 'por-dia'; used[idx] = 1; return; }
+      if (/por carga/i.test(line)) { r.payType = 'por-carga'; used[idx] = 1; return; }
+      /* dirección: número + calle, o con coma/TX */
+      if (/^\d{1,6}\s+\S/.test(line) && (/(st|dr|ave|rd|ln|blvd|way|ct|hwy|trl|pkwy|belt line)\b/i.test(line) || /,/.test(line))) {
+        r.address = r.address ? r.address + ' ' + line : line; used[idx] = 1; return;
+      }
+    });
+    /* sitio: primera línea libre que no sea compañía ya tomada */
+    for (var i = 0; i < lines.length; i++) {
+      if (used[i]) continue;
+      if (!r.site) { r.site = lines[i]; used[i] = 1; continue; }
+      if (!r.company) { r.company = lines[i]; used[i] = 1; }
+    }
+    return r;
+  }
+  $('btnQuickPlant').addEventListener('click', function () {
+    var r = parsePlantQuick($('pQuick').value);
+    if (r.date) $('pDate').value = r.date;
+    if (r.time) $('pTime').value = r.time;
+    if (r.company) $('pCompany').value = r.company;
+    if (r.trucks != null) $('pTrucks').value = r.trucks;
+    if (r.payType) $('pPayType').value = r.payType;
+    if (r.site) $('pSite').value = r.site;
+    if (r.address) $('pAddress').value = r.address;
+  });
+
+  /* ---------- copiar resumen de plantas ---------- */
+  $('btnCopyPlants').addEventListener('click', function () {
+    var list = dayPlants();
+    var d = parseDay(state.day);
+    var head = '🏭 Plantas — Mi Registro Diario — ' + d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var lines = [head];
+    var trucks = 0;
+    list.forEach(function (p) {
+      trucks += Number(p.trucks) || 0;
+      var parts = [fmtTime(p.time), p.company || '', (p.trucks || 0) + ' camiones', payText(p)];
+      if (p.site) parts.push(p.site);
+      if (p.address) parts.push(p.address);
+      if (p.notes) parts.push(p.notes);
+      parts.push(p.status === 'completado' ? 'Completado' : 'Pendiente');
+      lines.push(parts.filter(Boolean).join(' · '));
+    });
+    lines.push('Total: ' + list.length + ' pedidos · ' + trucks + ' camiones');
+    var txt = lines.join('\n');
+    function done() { $('btnCopyPlants').textContent = '✅ Copiado'; setTimeout(function () { $('btnCopyPlants').textContent = '📋 Copiar resumen de plantas'; }, 1800); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { fallbackCopy(txt); done(); });
+    else { fallbackCopy(txt); done(); }
+  });
+
+  /* ---------- pestañas ---------- */
+  $('tabOrdenes').addEventListener('click', function () { state.view = 'ordenes'; render(); });
+  $('tabPlantas').addEventListener('click', function () { state.view = 'plantas'; render(); });
+
   /* ---------- código de edición ---------- */
   function sha256(txt) {
     return crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)).then(function (buf) {
@@ -484,7 +720,7 @@
   });
 
   window.addEventListener('mrd-sync-update', function () {
-    if ($('formCard').classList.contains('hidden')) render();
+    if ($('formCard').classList.contains('hidden') && $('plantFormCard').classList.contains('hidden')) render();
   });
 
   render();
