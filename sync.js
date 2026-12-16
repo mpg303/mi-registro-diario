@@ -22,7 +22,7 @@
   var KEYS = [ORDERS_KEY, PLANTS_KEY];
   var CLIENT_ID = sessionStorage.getItem('mrd_sync_client') || ('pc-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
   sessionStorage.setItem('mrd_sync_client', CLIENT_ID);
-  var APP_VERSION = '20261216-1';
+  var APP_VERSION = '20261216-2';
   window.MRDVersion = APP_VERSION;
 
   var _set = localStorage.setItem.bind(localStorage);

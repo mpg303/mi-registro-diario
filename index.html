@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mi Registro Diario</title>
-<link rel="stylesheet" href="styles.css?v=20261216-1">
+<link rel="stylesheet" href="styles.css?v=20261216-2">
 </head>
 <body>
 <header class="topbar">
@@ -43,73 +43,6 @@
 
 <main id="ordersList" class="orders"></main>
 <p id="emptyMsg" class="empty hidden">No hay órdenes este día.</p>
-
-<div id="plantsView" class="hidden">
-<section id="plantSummary" class="summary"></section>
-
-<div class="actions-row">
-  <button id="btnCopyPlants" class="btn" type="button">📋 Copiar resumen de plantas</button>
-  <button id="btnAddPlant" class="btn btn-primary hidden" type="button">➕ Nuevo pedido de planta</button>
-</div>
-
-<main id="plantsList" class="orders"></main>
-<p id="emptyPlants" class="empty hidden">No hay pedidos de plantas este día.</p>
-
-<section id="plantFormCard" class="form-card hidden">
-  <h2 id="plantFormTitle">Nuevo pedido de planta</h2>
-
-  <div class="quickfill">
-    <label for="pQuick">⚡ Llenado rápido — pega el mensaje completo y se llena solo:</label>
-    <textarea id="pQuick" rows="6" placeholder="12/16/26 amrize&#10;04 trucks&#10;02:15 am plant time&#10;Lattimore Coppell&#10;1800 E Belt Line Rd, Coppell, TX 75019&#10;Hourly"></textarea>
-    <button id="btnQuickPlant" class="btn" type="button">⚡ Llenar campos</button>
-  </div>
-
-  <form id="plantForm" autocomplete="off">
-    <div class="grid">
-      <label>Fecha
-        <input type="date" id="pDate" required>
-      </label>
-      <label>Hora en planta (plant time)
-        <input type="time" id="pTime" required>
-      </label>
-      <label class="wide">Planta / compañía que pide
-        <input type="text" id="pCompany" list="companyList" required>
-        <datalist id="companyList"></datalist>
-      </label>
-      <label>Camiones
-        <input type="number" id="pTrucks" step="1" min="1" required>
-      </label>
-      <label>Pago
-        <select id="pPayType">
-          <option value="hourly">Por hora (Hourly)</option>
-          <option value="por-dia">Por día</option>
-          <option value="por-carga">Por carga</option>
-          <option value="otro">Otro</option>
-        </select>
-      </label>
-      <label class="wide">Sitio / planta física
-        <input type="text" id="pSite" placeholder="Ej. Lattimore Coppell">
-      </label>
-      <label class="wide">Dirección
-        <input type="text" id="pAddress">
-      </label>
-      <label>Estado
-        <select id="pStatus">
-          <option value="pendiente">Pendiente</option>
-          <option value="completado">Completado</option>
-        </select>
-      </label>
-      <label class="wide">Notas
-        <input type="text" id="pNotes">
-      </label>
-    </div>
-    <div class="form-actions">
-      <button type="submit" class="btn btn-primary">💾 Guardar</button>
-      <button type="button" id="btnCancelPlantForm" class="btn">Cancelar</button>
-    </div>
-  </form>
-</section>
-</div>
 
 <section id="formCard" class="form-card hidden">
   <h2 id="formTitle">Nueva orden</h2>
@@ -182,6 +115,73 @@
 </section>
 </div>
 
+<div id="plantsView" class="hidden">
+<section id="plantSummary" class="summary"></section>
+
+<div class="actions-row">
+  <button id="btnCopyPlants" class="btn" type="button">📋 Copiar resumen de plantas</button>
+  <button id="btnAddPlant" class="btn btn-primary hidden" type="button">➕ Nuevo pedido de planta</button>
+</div>
+
+<main id="plantsList" class="orders"></main>
+<p id="emptyPlants" class="empty hidden">No hay pedidos de plantas este día.</p>
+
+<section id="plantFormCard" class="form-card hidden">
+  <h2 id="plantFormTitle">Nuevo pedido de planta</h2>
+
+  <div class="quickfill">
+    <label for="pQuick">⚡ Llenado rápido — pega el mensaje completo y se llena solo:</label>
+    <textarea id="pQuick" rows="6" placeholder="12/16/26 amrize&#10;04 trucks&#10;02:15 am plant time&#10;Lattimore Coppell&#10;1800 E Belt Line Rd, Coppell, TX 75019&#10;Hourly"></textarea>
+    <button id="btnQuickPlant" class="btn" type="button">⚡ Llenar campos</button>
+  </div>
+
+  <form id="plantForm" autocomplete="off">
+    <div class="grid">
+      <label>Fecha
+        <input type="date" id="pDate" required>
+      </label>
+      <label>Hora en planta (plant time)
+        <input type="time" id="pTime" required>
+      </label>
+      <label class="wide">Planta / compañía que pide
+        <input type="text" id="pCompany" list="companyList" required>
+        <datalist id="companyList"></datalist>
+      </label>
+      <label>Camiones
+        <input type="number" id="pTrucks" step="1" min="1" required>
+      </label>
+      <label>Pago
+        <select id="pPayType">
+          <option value="hourly">Por hora (Hourly)</option>
+          <option value="por-dia">Por día</option>
+          <option value="por-carga">Por carga</option>
+          <option value="otro">Otro</option>
+        </select>
+      </label>
+      <label class="wide">Sitio / planta física
+        <input type="text" id="pSite" placeholder="Ej. Lattimore Coppell">
+      </label>
+      <label class="wide">Dirección
+        <input type="text" id="pAddress">
+      </label>
+      <label>Estado
+        <select id="pStatus">
+          <option value="pendiente">Pendiente</option>
+          <option value="completado">Completado</option>
+        </select>
+      </label>
+      <label class="wide">Notas
+        <input type="text" id="pNotes">
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">💾 Guardar</button>
+      <button type="button" id="btnCancelPlantForm" class="btn">Cancelar</button>
+    </div>
+  </form>
+</section>
+</div>
+
 <div id="codeModal" class="modal hidden">
   <div class="modal-box">
     <h3 id="codeTitle">Activar edición</h3>
@@ -198,7 +198,7 @@
 
 <footer class="foot">Lo que se guarda en un equipo se ve en los demás automáticamente.</footer>
 
-<script src="sync.js?v=20261216-1"></script>
-<script src="app.js?v=20261216-1"></script>
+<script src="sync.js?v=20261216-2"></script>
+<script src="app.js?v=20261216-2"></script>
 </body>
 </html>
