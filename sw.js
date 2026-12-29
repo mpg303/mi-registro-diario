@@ -4,7 +4,7 @@
    cachean aquí: siempre van a la red (el sitio ya manda no-cache),
    así la sincronización y las versiones nuevas no se rompen. */
 var CACHE = 'mrd-shell-v1';
-var SHELL = ['/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+var SHELL = ['/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
