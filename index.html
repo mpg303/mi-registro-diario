@@ -4,7 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mi Registro Diario</title>
-<link rel="stylesheet" href="styles.css?v=20261216-3">
+<link rel="stylesheet" href="styles.css?v=20261229-1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14532d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Registro Diario">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 <body>
 <header class="topbar">
@@ -38,8 +45,10 @@
 <div class="actions-row">
   <button id="btnCopy" class="btn" type="button">📋 Copiar resumen del día</button>
   <button id="btnExcel" class="btn" type="button">⬇️ Descargar Excel</button>
+  <button id="btnPush" class="btn" type="button">🔔 Activar avisos de carga</button>
   <button id="btnAdd" class="btn btn-primary hidden" type="button">➕ Nueva orden</button>
 </div>
+<p id="pushMsg" class="empty hidden"></p>
 
 <main id="ordersList" class="orders"></main>
 <p id="emptyMsg" class="empty hidden">No hay órdenes este día.</p>
@@ -198,7 +207,8 @@
 
 <footer class="foot">Lo que se guarda en un equipo se ve en los demás automáticamente.</footer>
 
-<script src="sync.js?v=20261216-3"></script>
-<script src="app.js?v=20261216-3"></script>
+<script src="sync.js?v=20261229-1"></script>
+<script src="app.js?v=20261229-1"></script>
+<script src="push.js?v=20261229-1"></script>
 </body>
 </html>
