@@ -3,12 +3,21 @@
    para que la PWA sea instalable. El HTML y los JS de la app NUNCA se
    cachean aquí: siempre van a la red (el sitio ya manda no-cache),
    así la sincronización y las versiones nuevas no se rompen. */
-var CACHE = 'mrd-shell-v1';
-var SHELL = ['/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+var CACHE = 'mrd-shell-v2';
+var SHELL = ['/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', function (e) {
+  /* Cada archivo se cachea por separado con catch: si uno falla
+     (p. ej. un ícono que aún no existe en el servidor), la
+     instalación del service worker NO se cae. Sin esto, un solo
+     404 en addAll dejaba el SW sin activar y los avisos push
+     nunca llegaban a pedir la suscripción (corregido 2026-12-29). */
   e.waitUntil(
-    caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })
+    caches.open(CACHE).then(function (c) {
+      return Promise.all(SHELL.map(function (u) {
+        return c.add(u).catch(function () {});
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
